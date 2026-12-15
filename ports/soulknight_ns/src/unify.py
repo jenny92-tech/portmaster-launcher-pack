@@ -72,6 +72,7 @@ def finalize_native(stage,manifest,probe=None,launcher=None,profile=None):
         out=payload/name;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(path.read_bytes())
         out.chmod(0o755 if name=='bin/graphics-probe' else 0o644)
     subprocess.run(['bash',str(REPO/'_kit/stage_love_ui.sh'),str(payload/'love_ui')],check=True)
+    subprocess.run([sys.executable, str(REPO/'_kit/pack/startup_brand.py'), 'nx', str(payload/'love_ui')], check=True)
     (payload/'love_ui/main.lua').write_bytes((PORT/'love/main.lua').read_bytes())
     (payload/'libexec/soulknight-gles-graphics-probe.sh').write_bytes((PORT/'src/gles-graphics-probe.sh').read_bytes())
     if launcher is None:

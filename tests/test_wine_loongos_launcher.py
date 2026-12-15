@@ -208,7 +208,7 @@ class PackageTests(unittest.TestCase):
                 self.assertIsNone(archive.testzip())
                 names = archive.namelist()
                 prefix = "roms/windows/.winecellar/wine-loongos/"
-                for name in ["launcher.py", "run.sh", "bootstrap.sh", "bootstrap-aarch64.squashfs", "bootstrap.sha256",
+                for name in ["startup.rgba", "launcher.py", "run.sh", "bootstrap.sh", "bootstrap-aarch64.squashfs", "bootstrap.sha256",
                              "runtime_mount.py", "devices/miniloong-pocket-one.json", "wine_input.py", "desktop.gptk",
                              "wine_session.py", "runtime_install.py", "components/catalog.json", "games-README.txt",
                              "wine_layout.py", "wine_bottle.py", "wine_package.py", "bottle.example.json"]:

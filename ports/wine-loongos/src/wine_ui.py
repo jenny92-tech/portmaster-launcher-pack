@@ -436,7 +436,39 @@ class LibraryView:
         self.line(x + 28 * s, y + 337 * s, x + width - 28 * s, y + 337 * s, (255, 255, 255, 20))
         self.text('A / B   返回游戏库', x + 30 * s, y + 355 * s, 16 * s, MINT)
 
+    def startup_brand(self):
+        # Only the initial game handoff card uses the brand. Subsequent
+        # progress updates and cancellation retain the regular library view.
+        side = 480
+        try:
+            pixels = (Path(__file__).parent / 'startup.rgba').read_bytes()
+        except OSError:
+            return False
+        if len(pixels) != side * side * 4:
+            return False
+        data = c.create_string_buffer(pixels)
+        surface = self.sdl.SDL_CreateRGBSurfaceFrom(data, side, side, 32, side * 4,
+                                                   0xff, 0xff00, 0xff0000, 0xff000000)
+        if not surface:
+            return False
+        try:
+            texture = self.sdl.SDL_CreateTextureFromSurface(self.renderer, surface)
+        finally:
+            self.sdl.SDL_FreeSurface(surface)
+        if not texture:
+            return False
+        try:
+            w, h = self.width, self.height
+            n = min(w, h)
+            self.box(0, 0, w, h, pixels[:4])
+            dst = Rect((w-n)//2, (h-n)//2, n, n)
+            return self.sdl.SDL_RenderCopy(self.renderer, texture, None, c.byref(dst)) == 0
+        finally:
+            self.sdl.SDL_DestroyTexture(texture)
+
     def progress(self, title, message, elapsed=0, footer='', game=None, capture=False):
+        if capture and game and self.startup_brand():
+            return self.capture_card()
         s, w, h = self.scale, self.width, self.height
         self.background()
         self.text('Jenny Loong  /  Je-Wine', 35 * s, 30 * s, 12 * s, VIOLET)
@@ -454,11 +486,13 @@ class LibraryView:
         self.text(f'已等待 {int(elapsed)} 秒  ·  首次启动会建立游戏环境', x, track_y + 23 * s, 12 * s, MUTED, track_w)
         self.line(32 * s, h - 83 * s, w - 32 * s, h - 83 * s, (255, 255, 255, 18))
         self.text(footer, 35 * s, h - 59 * s, 14 * s, MUTED, w - 70 * s)
-        pixels = None
         if capture:
-            buffer = c.create_string_buffer(w * h * 4)
-            if self.sdl.SDL_RenderReadPixels(self.renderer, None, 0x16362004, buffer, w * 4) != 0:
-                raise RuntimeError('无法准备全屏启动画面')
-            pixels = buffer.raw
+            return self.capture_card()
         self.present()
-        return pixels
+
+    def capture_card(self):
+        buffer = c.create_string_buffer(self.width * self.height * 4)
+        if self.sdl.SDL_RenderReadPixels(self.renderer, None, 0x16362004, buffer, self.width * 4) != 0:
+            raise RuntimeError('无法准备全屏启动画面')
+        self.present()
+        return buffer.raw

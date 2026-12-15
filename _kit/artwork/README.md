@@ -28,3 +28,9 @@ PortMaster 封面和 APP 内部品牌图使用各自资源。两套入口独立�
 
 正式封面位于各端口的 `screenshot.png`；小图与 TrimUI 图标沿用各端口现有路径。
 打包工具继续读取这些资源，不改变清单字段或版本。
+
+## Rudroid 游戏启动首屏
+
+首屏与封面角标分开维护。`startup/design.json` 和 `startup/mascot.rgba` 来自 Rudroid 的 `crates/common/startup_brand/export.py`。在 Rudroid 仓库执行 `python3 crates/common/startup_brand/export.py PACK_ROOT --check` 检查两端一致性，去掉检查选项可同步。
+
+`_kit/pack/startup_brand.py` 按 web、nx 或 wine 生成 480×480 顶行优先的 RGBA8 方形画面。按短边等比居中，外围颜色取首像素。Web 在首帧呈现，NX 仅在启用 startup_brand 的设置页确认后交接，Wine 使用首张启动卡。Godot 不选择该组件。

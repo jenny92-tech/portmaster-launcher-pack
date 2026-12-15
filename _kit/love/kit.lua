@@ -1311,7 +1311,12 @@ local function do_action(a)
         state.launch_count=(tonumber(previous) or 0)+1
         local ok,err=write_env()
         if ok then ok,err=save_state() end
-        if ok then love.event.quit(kit.EXIT_START)
+        if ok then
+            if port.startup_brand then
+                local shown, reason = pcall(function() require("startup_brand")() end)
+                if not shown then print("startup brand skipped", reason) end
+            end
+            love.event.quit(kit.EXIT_START)
         else
             state.launch_count=previous
             kit.dialog({title="save_failed",message="save_failed_message",items={tostring(err or "write failed")},

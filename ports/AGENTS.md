@@ -14,6 +14,7 @@
 |------|------------|------|
 | APP Manager | `appmanager/` | LOVE-lite 管理界面、原生事务与游戏交接 |
 | Batomon Showdown | `batomon/` | 使用专用 Godot runtime 运行玩家 PCK |
+| 3D极限跑酷 | `freerunning2/` | Unity Loader Web，吹米离线私测 |
 | D2R NS | `d2r_ns_2g/` | 唯一 NS 发行配置：94012 经典 2G 路径导入 |
 | 余烬灯塔 | `emberward/` | Godot 4.3、六键校准映射和显式 PCK 导出打包 |
 | 植物大战僵尸年度版 | `pvz_portable_jenny/` | 自维护 PvZ Portable 引擎入口，始终排除游戏资源和玩家数据 |

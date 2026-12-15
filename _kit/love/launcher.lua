@@ -152,6 +152,7 @@ function launcher.define(spec)
     local port = {state = {ui_lang = "zh", launch_count = 0}, strings = {}, credits = spec.credits, prelaunch = spec.prelaunch}
     local fields, by_key = {}, {}
 
+    port.startup_brand = spec.startup_brand
     port.strings.title = spec.title
     port.strings.advanced = {en = "Advanced  >", zh = "高级设置  >"}
     port.strings.advanced_title = {en = "Advanced", zh = "高级设置"}

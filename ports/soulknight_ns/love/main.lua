@@ -13,6 +13,7 @@ function graphics.validate(state)
     return available[state.graphics_api]==true, {en="Selected graphics backend is unavailable.",zh="所选图形后端不可用。"}
 end
 launcher.define {
+    startup_brand = true,
     id="soulknight_ns", title={en="Soul Knight NS",zh="元气骑士_ns"},
     credits={{"credit_dev","ChillyRoom"},{"credit_porter","Bili 解腻Jenny"}},
     fields={

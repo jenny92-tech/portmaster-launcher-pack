@@ -14,6 +14,7 @@ BOOTSTRAP="${WINE_BOOTSTRAP_DIR:-$REPO_ROOT/dist/wine-bootstrap-pack}"
 }
 rm -rf "$DIST"
 mkdir -p "$APP"
+python3 "$REPO_ROOT/_kit/pack/startup_brand.py" wine "$APP"
 bash "$REPO_ROOT/_kit/assemble.sh" "$SRC_ROOT/launcher.sh" "$DIST/Je-Wine.sh"
 cp "$SRC_ROOT/launcher.py" "$SRC_ROOT/bootstrap.sh" "$SRC_ROOT/wine_ui.py" "$SRC_ROOT/wine_input.py" "$SRC_ROOT/wine_session.py" "$SRC_ROOT/run.sh" "$SRC_ROOT/runtime_mount.py" "$SRC_ROOT/runtime_install.py" "$SRC_ROOT/wine_package.py" "$SRC_ROOT/wine_catalog.py" "$SRC_ROOT/wine_game.py" "$SRC_ROOT/wine_layout.py" "$SRC_ROOT/wine_bottle.py" "$SRC_ROOT/desktop.gptk" "$APP/"
 cp "$BOOTSTRAP/bootstrap-aarch64.squashfs" "$BOOTSTRAP/bootstrap.sha256" "$PORT_ROOT/bootstrap-sources.json" "$APP/"

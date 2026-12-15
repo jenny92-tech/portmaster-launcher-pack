@@ -1,0 +1,16 @@
+{
+  "name": "freerunning2",
+  "title": "Je-3D极限跑酷",
+  "engine": "Unity Web Player 3.5 / Linux Player 4.0",
+  "runtime": "Rudroid Unity Loader Web",
+  "devices": ["TrimUI Smart Pro"],
+  "port_dir": "freerunning2",
+  "portable_dir": "freerunning2",
+  "script": "Je-3D极限跑酷.sh",
+  "launcher_tools": ["font-provision","runtime-discovery","toml-merge","artwork"],
+  "portmaster": {
+    "items": ["Je-3D极限跑酷.sh","freerunning2"],
+    "runtime": ["love_11.5","weston_pkg_0.2"],
+    "genres": ["platformer"]
+  }
+}

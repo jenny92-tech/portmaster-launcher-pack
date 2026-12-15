@@ -1,0 +1,39 @@
+#!/bin/bash
+# INPUT: PortMaster, prepared local Unity Web Player payload
+# OUTPUT: config.toml and supervised game session
+# POS: TrimUI Free Running 2 entry
+# PORTMASTER: freerunning2, Je-3D极限跑酷.sh
+PORT_NAME=freerunning2
+LOG_PREFIX='[FR2]'
+#@KIT-BEGIN
+KIT="$(cd "$(dirname "$0")/../../../_kit" && pwd)"
+source "$KIT/portmaster_bootstrap.sh"
+source "$KIT/launcher_platform.sh"
+source "$KIT/launcher_artwork.sh"
+source "$KIT/portmaster_common.sh"
+source "$KIT/launcher_unity_common.sh"
+#@KIT-END
+script_dir=$(cd "$(dirname "$0")" && pwd)
+portmaster_init "$script_dir" || exit 1
+GAMEDIR="/$directory/ports/$PORT_NAME"
+cd "$GAMEDIR" || exit 1
+launcher_platform_start_log "$GAMEDIR/log.txt" || exit 1
+#@BUILD-LOG
+portmaster_sync_launcher_artwork "$script_dir" "$0" "$GAMEDIR"
+CONFDIR="$GAMEDIR/conf"
+mkdir -p "$CONFDIR" cache
+[ -e config.toml ] || cp defaults.toml config.toml || exit 1
+resolve_port_toml || exit 1
+run_love_launcher_ui
+trap launcher_platform_finish EXIT
+if [ -s "$LAUNCH_ENV" ]; then
+  source "$LAUNCH_ENV"
+  case "$FR_SCALE" in aspect|stretch) ;; *) exit 1;; esac
+  case "$FR_FPS" in 0|15|20|30|60) ;; *) exit 1;; esac
+  mouse=false; sharp=false
+  [ "$FR_MOUSE" = on ] && mouse=true
+  [ "$FR_SHARP" = on ] && sharp=true
+  patch=$(printf '{"legacy":{"scale_mode":"%s","mouse_on_start":%s},"unity":{"target_fps":%s},"gpu":{"renderScaleSharp":%s}}' "$FR_SCALE" "$mouse" "$FR_FPS" "$sharp")
+  portkit_launcher toml merge --file "$PORT_TOML" --patch "$patch" || exit 1
+fi
+bash ./player.sh "$controlfolder/libs/weston_pkg_0.2.squashfs"
