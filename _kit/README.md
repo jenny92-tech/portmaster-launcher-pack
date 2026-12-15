@@ -183,3 +183,11 @@ Wayland 系统继续原流程。新增设备仍需验证出画面、输入、音
 驱动候选与呈现路径分开：系统驱动和显式 malisx2 分别审计、分别预检，不自动互换。现有会话允许陌生设备探测能力，独占显示和实际 quirks 仍由固件规则约束。输出尺寸取当前逻辑显示边界，不能把 framebuffer 的虚拟双缓冲高度当作屏幕高度。低内存文件后备和标题支持比例由对应适配器处理。
 
 私有会话通过子进程变量 `PORTKIT_WAYLAND_SESSION_ROOT` 传递实际临时根，消费者继续核对 socket、挂载和三段客户端库路径；不假定 `TMPDIR` 总为 `/tmp`。Unity 的能力缓存区分标题准入状态，未准入查询不能封死随后允许的预检；重建 Vulkan 计划保留该准入状态。预检期间显示 socket 消失会使计划失效并给出原因，不据此推定 DRM 已可独占。
+### Linux 游戏子进程的可选能力
+
+共享入口沿用 `launcher_platform.sh`。若另起 Bash 子进程，像 `ports/freerunning2/prepare.sh` 一样随包带上所需函数库并在子进程加载。所有模块在加载时均不改环境。
+
+- 先加载 launcher_platform 和 launcher_linux，调用 `launcher_linux_desktop` 保存宿主的 LAUNCHER_HOST_RUNTIME、LAUNCHER_HOST_DISPLAY、LAUNCHER_HOST_SWAY。需要接管自己窗口时后台调用 `launcher_linux_focus "$pid" [简单窗口标题]`，退出时回收后台任务。
+- ARM64 动态程序可调用 `launcher_linux_loader "$exe" "$private_glibc_dir" "$library_path" "$preload"`，空字符串表示无私有库或无预加载。成功后用 LAUNCHER_LOADER 和 LAUNCHER_LIBRARY_PATH 启动同一程序并传入相同预加载列表。依赖探测不覆盖运行时 dlopen。
+- 需要 PortMaster Weston 0.2 的无头 X11 桥接时，在独立游戏目录及子进程内加载 launcher_weston，预先注册 launcher_weston_stop 退出清理，调用 `launcher_weston_start "$image" "$private_runtime" "$width" "$height" "$socket"`。调用方提供私有临时目录和 HOME，启动常驻 X 客户端，成功连接后创建本次会话独有的标志，调用 `launcher_weston_ready "$client_pid" "$marker"`。先停客户端再清理。原生 Wayland、KMS 和 Vulkan 私有 WSI 继续使用原路径。
+- 回归入口为 `bash tests/test_launcher_linux.sh` 和 tests/test_launcher_platform.py。

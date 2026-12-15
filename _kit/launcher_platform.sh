@@ -57,16 +57,17 @@ launcher_platform_finish_log() {
   unset LAUNCHER_LOG_DIR LAUNCHER_LOG_PID
 }
 
-# Prefer a live compositor over a firmware-name guess. In particular, /run
-# must replace an inherited stale runtime dir when that is where the socket is.
-# This selects a backend; Weston, not the game, owns its output rotation.
-launcher_platform_display() {
+# Locate a live Wayland socket without mutating the caller's environment.
+launcher_platform_find_wayland_socket() {
   local display="${WAYLAND_DISPLAY:-wayland-0}" dir candidate
+  LAUNCHER_PLATFORM_WAYLAND_DIR=""
+  LAUNCHER_PLATFORM_WAYLAND_DISPLAY=""
+  LAUNCHER_PLATFORM_WAYLAND_SOCKET=""
   case "$display" in
     /*)
       if [ -S "$display" ]; then
-        export SDL_VIDEODRIVER=wayland
-        unset LIBGL_FB
+        LAUNCHER_PLATFORM_WAYLAND_DISPLAY="$display"
+        LAUNCHER_PLATFORM_WAYLAND_SOCKET="$display"
         return 0
       fi
       display=wayland-0
@@ -76,12 +77,39 @@ launcher_platform_display() {
     [ -n "$dir" ] || continue
     for candidate in "$display" wayland-0; do
       if [ -S "$dir/$candidate" ]; then
-        export XDG_RUNTIME_DIR="$dir" WAYLAND_DISPLAY="$candidate" SDL_VIDEODRIVER=wayland
-        unset LIBGL_FB
+        LAUNCHER_PLATFORM_WAYLAND_DIR="$dir"
+        LAUNCHER_PLATFORM_WAYLAND_DISPLAY="$candidate"
+        LAUNCHER_PLATFORM_WAYLAND_SOCKET="$dir/$candidate"
         return 0
       fi
     done
   done
+  # Only infer a numbered socket in this session. Never guess between
+  # multiple compositors or scan unrelated users' runtime directories.
+  [ -n "${XDG_RUNTIME_DIR:-}" ] || return 1
+  local found=""
+  for candidate in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do
+    case "${candidate##*/wayland-}" in *[!0-9]*) continue ;; esac
+    [ -S "$candidate" ] || continue
+    [ -z "$found" ] || return 1
+    found=$candidate
+  done
+  [ -n "$found" ] || return 1
+  LAUNCHER_PLATFORM_WAYLAND_DIR=$XDG_RUNTIME_DIR
+  LAUNCHER_PLATFORM_WAYLAND_DISPLAY=${found##*/}
+  LAUNCHER_PLATFORM_WAYLAND_SOCKET=$found
+}
+
+# Prefer a live compositor over a firmware-name guess. In particular, /run
+# must replace an inherited stale runtime dir when that is where the socket is.
+# This selects a backend; Weston, not the game, owns its output rotation.
+launcher_platform_display() {
+  if launcher_platform_find_wayland_socket; then
+    [ -z "$LAUNCHER_PLATFORM_WAYLAND_DIR" ] || export XDG_RUNTIME_DIR="$LAUNCHER_PLATFORM_WAYLAND_DIR"
+    export WAYLAND_DISPLAY="$LAUNCHER_PLATFORM_WAYLAND_DISPLAY" SDL_VIDEODRIVER=wayland
+    unset LIBGL_FB
+    return 0
+  fi
   # Do not overwrite a firmware-provided KMS, Mali or X11 backend. Only
   # discard a dead Wayland selection; SDL can then choose its native backend.
   if [ "${SDL_VIDEODRIVER:-}" = wayland ]; then unset SDL_VIDEODRIVER; fi

@@ -15,7 +15,15 @@ source "$KIT/launcher_unity_common.sh"
 #@KIT-END
 script_dir=$(cd "$(dirname "$0")" && pwd)
 portmaster_init "$script_dir" || exit 1
-GAMEDIR="/$directory/ports/$PORT_NAME"
+# Prefer the entry's own installation, then the PortMaster split layout.
+GAMEDIR=
+for base in "$script_dir" "$script_dir/../../Data/ports" "/$directory/ports"; do
+  if [ -x "$base/$PORT_NAME/legacy-pad" ]; then
+    GAMEDIR=$(cd "$base/$PORT_NAME" && pwd -P) || exit 1
+    break
+  fi
+done
+[ -n "$GAMEDIR" ] || { echo "$LOG_PREFIX missing Web Player files" >&2; exit 1; }
 cd "$GAMEDIR" || exit 1
 launcher_platform_start_log "$GAMEDIR/log.txt" || exit 1
 #@BUILD-LOG
