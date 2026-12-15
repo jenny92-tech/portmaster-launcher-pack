@@ -1,6 +1,7 @@
 # 空洞骑士启动器
 
 LÖVE 设置界面应用用户选择后运行 Rudroid 的 `unityloader` 入口。
+普通版和 Dan Cooper 版的过场使用 [Rudroid 媒体插件](https://github.com/jenny92-tech/Rudroid/blob/main/crates/capability/android/media/README.md)。清单默认要求便携解码器，首次构建按[共享制备说明](../../_kit/README.md#android-过场视频rudroid_media)准备。部署时同步复制 `media/` 与 `licenses/` 到 loader 目录。单独更新启动器不会转换既有游戏的 Player，完整导出会校验并转换暂存副本。
 通用构建、运行目录及配置契约见[共享工具](../../_kit/README.md)。
 
 ```sh

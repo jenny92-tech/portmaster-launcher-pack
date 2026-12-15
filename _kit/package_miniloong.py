@@ -14,6 +14,7 @@ import sys
 import uuid
 
 from build_info import stamp, unstamp
+from stage_rudroid_runtime import stage_port_media
 
 ROOT = Path(__file__).resolve().parents[1]
 PORTS = {
@@ -186,6 +187,7 @@ def build(prepared, key, output, rudroid_scripts):
     (stage / entry).write_text(add_package_entry(source, folder, unity))
     (stage / entry).chmod(0o755)
     manifest = json.loads((port / 'manifest.json').read_text())
+    stage_port_media(manifest, data, stage / entry, rudroid_scripts.parents[1], runtime)
     manifest.update(script=entry, port_dir=folder, portable_dir=folder)
     pm = manifest.setdefault('portmaster', {})
     items = [entry, folder]

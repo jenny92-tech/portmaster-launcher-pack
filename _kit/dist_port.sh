@@ -185,6 +185,7 @@ if [ -d "$SRC" ]; then
   [ -z "$USE_LOVE" ] && [ -d "$SRC/hacksdl" ] && cp -R "$SRC/hacksdl" "$DIST/"
 fi
 
+python3 "$ROOT/_kit/stage_rudroid_runtime.py" --port-media "$MANIFEST" "$APP_DIST_ROOT" "$DIST/$SCRIPT_NAME"
 python3 "$ROOT/_kit/build_info.py" "$MANIFEST" "$DIST"
 
 if compgen -G "$DIST/*.sh" >/dev/null; then

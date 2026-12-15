@@ -310,6 +310,19 @@ prepare_unityloader_private_libs() {
   export LD_LIBRARY_PATH="$private_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 }
 
+# Only staged, opted-in media kits get this source. Keep it out of LÖVE,
+# graphics probes and the parent shell. The linker expands ORIGIN after it
+# splits LD_PRELOAD, including for install paths that contain spaces.
+unity_game_exec() {
+  local media="$UNITY_RUNTIME_DIR/media"
+  if [ "$1" = "$UNITY_RUNTIME_DIR/unityloader" ] &&
+     [ -s "$media/plugin.so" ] && [ -s "$media/decoder.so" ] &&
+     [ -s "$media/libmediandk.so" ] && [ "${RUDROID_MEDIA:-1}" = 1 ]; then
+    export LD_PRELOAD='$ORIGIN/media/plugin.so'"${LD_PRELOAD:+:$LD_PRELOAD}"
+  fi
+  launcher_compat_exec "$@"
+}
+
 run_unity_game() {
   local toml="$1" game_library_paths="${2:-}" unity_status
   resolve_unity_runtime || return 1
@@ -346,7 +359,7 @@ run_unity_game() {
     set -- "$UNITY_WAYLAND_HELPER" wayland --runtime "$UNITY_RUNTIME_DIR" \
       --weston-image "$UNITY_WAYLAND_IMAGE" --log-dir "$GAMEDIR/cache/wayland" -- "$@"
   fi
-  launcher_compat_exec "$@" &
+  unity_game_exec "$@" &
   local unity_pid=$!
   # Keep normal OOM selection so a large guest can be reclaimed under pressure.
   echo 0 > "/proc/$unity_pid/oom_score_adj" 2>/dev/null

@@ -3,6 +3,7 @@
   "title": "Je-空洞骑士[中]",
   "engine": "Unity 2020.2 (IL2CPP)",
   "runtime": "Rudroid",
+  "rudroid_media": true,
   "launcher": "LÖVE 11.5 (PortMaster runtime + gptokeyb)",
   "devices": [
     "TrimUI Smart Pro/Brick",

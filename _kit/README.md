@@ -191,3 +191,27 @@ Wayland 系统继续原流程。新增设备仍需验证出画面、输入、音
 - ARM64 动态程序可调用 `launcher_linux_loader "$exe" "$private_glibc_dir" "$library_path" "$preload"`，空字符串表示无私有库或无预加载。成功后用 LAUNCHER_LOADER 和 LAUNCHER_LIBRARY_PATH 启动同一程序并传入相同预加载列表。依赖探测不覆盖运行时 dlopen。
 - 需要 PortMaster Weston 0.2 的无头 X11 桥接时，在独立游戏目录及子进程内加载 launcher_weston，预先注册 launcher_weston_stop 退出清理，调用 `launcher_weston_start "$image" "$private_runtime" "$width" "$height" "$socket"`。调用方提供私有临时目录和 HOME，启动常驻 X 客户端，成功连接后创建本次会话独有的标志，调用 `launcher_weston_ready "$client_pid" "$marker"`。先停客户端再清理。原生 Wayland、KMS 和 Vulkan 私有 WSI 继续使用原路径。
 - 回归入口为 `bash tests/test_launcher_linux.sh` 和 tests/test_launcher_platform.py。
+
+### Android 过场视频（rudroid_media）
+
+只对已核实 NDK 本地 H.264/AAC、Unity 输出方式和 Player 指纹的端口设置
+`"rudroid_media": true`。未声明的端口不读取组件缓存。运行时仅普通游戏进程加载，
+独立 Weston 路径未覆盖。不要根据文件扩展名或引擎名称批量启用。
+
+使用相邻 Rudroid 或设置 `RUDROID_SOURCE`。按
+[媒体组件制备说明](https://github.com/jenny92-tech/Rudroid/blob/main/crates/capability/android/media/README.md)
+验证 FFmpeg 6.1.7 源码包后，放在 `.cache/rudroid-media/`。首次制备运行以下命令。
+构建目录 kit 必须尚不存在，复核更新时另建输出目录。
+
+```sh
+src=$(cd "${RUDROID_SOURCE:-../rudroid}/crates/capability/android/media/prototype" && pwd)
+docker run --rm -v "$PWD/.cache/rudroid-media:/out" -v "$src:/src:ro" -w /out \
+  rudroid-rust-gles:20260917 sh /src/build-portable.sh ffmpeg-6.1.7.tar.xz kit
+```
+
+共享暂存器对照 `_kit/rudroid-media.sha256.json` 校验三个库和 ARM64 GLIBC 2.28 上限。
+升级需复测解码并独立审核锁文件。许可与审计记录随库安装。分发时另附同版 FFmpeg
+源码、Rudroid 媒体插件源码和构建脚本、`kit/relink/`，无需把这些开发材料装进掌机。
+启动器覆盖包不含游戏 Player，需配合已制备的游戏使用。迷你龙完整导出只转换暂存
+副本中的 ARM64 Player，未知指纹将中止封装。分离式运行目录把 `media/` 放在
+实际 `unityloader` 旁边。
