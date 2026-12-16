@@ -50,4 +50,59 @@ function graphics.detect(allow_vulkan,preferred)
     end
     return model
 end
+function graphics.from_backends(spec)
+    assert(type(spec) == "table" and type(spec.available) == "table", "from_backends needs available table")
+    local available = {}
+    for k, v in pairs(spec.available) do available[k] = v == true end
+    local order = spec.order or {"vulkan", "gles"}
+    local preferred = spec.preferred
+    if not preferred or not available[preferred] then
+        preferred = nil
+        for _, api in ipairs(order) do
+            if available[api] then preferred = api; break end
+        end
+        preferred = preferred or spec.preferred or order[1]
+    end
+    local unavailable_msg = spec.unavailable_msg or text(
+        "所选图形后端不可用，请重新选择。",
+        "The selected graphics backend is unavailable; choose another backend."
+    )
+    local model = {available = available, preferred = preferred}
+    function model.supports(api)
+        if spec.allow_auto and api == "auto" then return true end
+        if spec.allow_auto then return available[api] ~= nil end
+        return available[api] == true
+    end
+    function model.default_api()
+        return spec.allow_auto and "auto" or preferred
+    end
+    function model.disabled_values()
+        local out = {}
+        for k, ok in pairs(available) do out[k] = not ok end
+        return out
+    end
+    function model.resolve(state)
+        local api = state.graphics_api or model.default_api()
+        if spec.allow_auto and api == "auto" then
+            api = preferred
+        end
+        local usable = available[api] == true
+        local features = spec.features and spec.features(api, usable, state) or {}
+        return {
+            api = api,
+            available = usable,
+            render_scale = state.render_scale or spec.default_render_scale,
+            features = features,
+            controls = {},
+        }
+    end
+    function model.validate(state)
+        if not model.resolve(state).available then
+            return false, unavailable_msg
+        end
+        return true
+    end
+    return model
+end
+
 return graphics

@@ -18,7 +18,7 @@ launcher_compat_accepts() {
         silksong|vampiresurvivors114) return 0 ;;
         *) return 1 ;;
       esac ;;
-    ns-vulkan:vulkan|ns-gles:gles) return 0 ;;
+    ns-vulkan:vulkan|ns-gles:gles|sdl3-gles:gles|sdl3-vulkan:vulkan|godot-vulkan:vulkan) return 0 ;;
     unity-rudroid:malisx2)
       case "${PORT_NAME:-}:${CFW_NAME:-}" in
         silksong:Loong|vampiresurvivors114:Loong)
@@ -45,25 +45,8 @@ launcher_compat_fail() {
 }
 
 launcher_compat_wayland_socket() {
-  local display="${WAYLAND_DISPLAY:-wayland-0}" dir candidate
-  case "$display" in
-    /*)
-      if [ -S "$display" ]; then
-        LAUNCHER_COMPAT_SOCKET="$display"
-        return 0
-      fi
-      display=wayland-0 ;;
-  esac
-  for dir in "${XDG_RUNTIME_DIR:-}" /run "/run/user/$(id -u)" /var/run; do
-    [ -n "$dir" ] || continue
-    for candidate in "$display" wayland-0; do
-      if [ -S "$dir/$candidate" ]; then
-        LAUNCHER_COMPAT_SOCKET="$dir/$candidate"
-        return 0
-      fi
-    done
-  done
-  return 1
+  launcher_platform_find_wayland_socket || return 1
+  LAUNCHER_COMPAT_SOCKET="$LAUNCHER_PLATFORM_WAYLAND_SOCKET"
 }
 
 launcher_compat_system_sdl() {
@@ -117,10 +100,22 @@ launcher_compat_godot_sdl() {
     LAUNCHER_COMPAT_SDL_DRIVER=kmsdrm
     LAUNCHER_COMPAT_LIBRARY_DIR="$bundled"
     LAUNCHER_COMPAT_PATCHES=bundled-sdl2
+  elif [ -n "$system_sdl" ] && launcher_compat_sdl_has_driver "$system_sdl" kmsdrm; then
+    # Native DRM firmwares may provide KMSDRM without setting SDL_VIDEODRIVER.
+    # Preserve the existing preference for a supplied, tested private SDL.
+    LAUNCHER_COMPAT_PROFILE=godot-sdl2-system-kmsdrm
+    LAUNCHER_COMPAT_SDL_DRIVER=kmsdrm
   else
     launcher_compat_fail 'Godot SDL2 has no selected GL video driver or usable bundled KMSDRM SDL2'
     return 1
   fi
+}
+
+# A launcher on H700 may already own a free DRM seat. Let SDL verify
+# access without invoking another firmware's frontend suspension logic.
+launcher_compat_sdl3_direct() {
+  [ "${LAUNCHER_ES_KMS:-0}" = 1 ] && return 0
+  launcher_platform_matches_compatible allwinner,sun50i-h700
 }
 
 # Interface: STACK BACKEND RUNTIME_DIR [BUNDLED_SDL_DIR] [PRESENTATION]. All outputs are owned
@@ -156,24 +151,34 @@ launcher_compat_plan() {
     return 1
   }
   case "$1:$2" in
-    ns-gles:gles)
+    ns-gles:gles|sdl3-gles:gles)
       [ "$LAUNCHER_COMPAT_PRESENTATION" = native ] || { launcher_compat_fail 'GLES requires its native display route'; return 1; }
       if launcher_compat_wayland_socket; then LAUNCHER_COMPAT_SDL_DRIVER=wayland
       elif [ -n "${DISPLAY:-}" ]; then LAUNCHER_COMPAT_SDL_DRIVER=x11
       else
         # Ownership/recovery is the prerequisite. The actual GLES probe, not
         # strings in one guessed SDL library, proves the selected driver works.
-        if launcher_platform_can_acquire_display; then
+        if launcher_platform_can_acquire_display || { [ "$1" = sdl3-gles ] && launcher_compat_sdl3_direct; }; then
           LAUNCHER_COMPAT_SDL_DRIVER=kmsdrm
         else launcher_compat_fail 'no validated native GLES display ownership path'; return 1
         fi
       fi
-      LAUNCHER_COMPAT_PROFILE=ns-native-gles ;;
+      if [ "$1" = sdl3-gles ]; then
+        [ "$LAUNCHER_COMPAT_SDL_DRIVER" != x11 ] || { launcher_compat_fail 'SDL3 bundle has no X11 driver'; return 1; }
+        LAUNCHER_COMPAT_PROFILE=sdl3-native-gles
+        LAUNCHER_COMPAT_LIBRARY_DIR="$runtime/lib"
+      else
+        LAUNCHER_COMPAT_PROFILE=ns-native-gles
+      fi ;;
     unity-rudroid:gles) LAUNCHER_COMPAT_PROFILE=unity-system-gles ;;
-    unity-rudroid:vulkan|unity-rudroid:malisx2|ns-vulkan:vulkan)
+    unity-rudroid:vulkan|unity-rudroid:malisx2|ns-vulkan:vulkan|sdl3-vulkan:vulkan|godot-vulkan:vulkan)
       case "$LAUNCHER_COMPAT_PRESENTATION" in native|wsi|portable) ;; *) launcher_compat_fail 'invalid presentation route'; return 1 ;; esac
       LAUNCHER_COMPAT_PROFILE="$1-${CFW_NAME:-generic}-$2-$LAUNCHER_COMPAT_PRESENTATION"
       local file
+      if [ "$1" = sdl3-vulkan ]; then
+        LAUNCHER_COMPAT_LIBRARY_DIR="$runtime/lib"
+        [ "$LAUNCHER_COMPAT_PRESENTATION" != portable ] || return 1
+      fi
       if [ "$LAUNCHER_COMPAT_PRESENTATION" != native ]; then
         LAUNCHER_COMPAT_WSI_DIR="$runtime/vulkan-wsi"
         for file in libVkLayer_window_system_integration.so VkLayer_window_system_integration.json; do
@@ -186,6 +191,10 @@ launcher_compat_plan() {
       fi
       if [ "$LAUNCHER_COMPAT_PRESENTATION" = native ]; then
         if launcher_compat_wayland_socket; then LAUNCHER_COMPAT_SDL_DRIVER=wayland
+        elif [ "$1" = sdl3-vulkan ]; then
+          if [ -z "${DISPLAY:-}" ] && { launcher_platform_can_acquire_display || launcher_compat_sdl3_direct; }; then
+            LAUNCHER_COMPAT_SDL_DRIVER=kmsdrm
+          else launcher_compat_fail 'SDL3 Vulkan requires Wayland or direct DRM'; return 1; fi
         elif [ -n "${DISPLAY:-}" ]; then LAUNCHER_COMPAT_SDL_DRIVER=x11
         else launcher_compat_fail 'native presentation has no existing display'; return 1
         fi
@@ -225,7 +234,7 @@ launcher_compat_find_wayland() {
   [ -s "$runtime/portable-wayland/manifest.json" ] || return 1
   for image in "${LAUNCHER_WAYLAND_IMAGE:-}" "${controlfolder:-}/libs/weston_pkg_0.2.squashfs" "$runtime/weston_pkg_0.2.squashfs"; do
     [ -n "$image" ] && [ -s "$image" ] || continue
-    for helper in "${LAUNCHER_WAYLAND_HELPER:-}" "${PORTKIT_LAUNCHER_BIN_OVERRIDE:-}" "${LAUNCHERDIR:-${GAMEDIR:-$runtime}}/bin/portkit-launcher" "$runtime/bin/portkit-launcher" "${GAMEDIR:-$runtime}/bin/portkit-launcher"; do
+    for helper in "${LAUNCHER_WAYLAND_HELPER:-}" "${PORTKIT_LAUNCHER_BIN_OVERRIDE:-}" "${LAUNCHERDIR:+$LAUNCHERDIR/bin/portkit-launcher}" "$runtime/bin/portkit-launcher" "${GAMEDIR:-$runtime}/bin/portkit-launcher"; do
       [ -n "$helper" ] && [ -x "$helper" ] || continue
       if "$helper" wayland --runtime "$runtime" --weston-image "$image" --check >/dev/null 2>&1; then
         LAUNCHER_COMPAT_WAYLAND_HELPER="$helper"
@@ -235,10 +244,6 @@ launcher_compat_find_wayland() {
     done
   done
   return 1
-}
-
-launcher_compat_can_lease_display() {
-  launcher_platform_can_acquire_display
 }
 
 launcher_compat_probe_marker() {
@@ -277,15 +282,16 @@ launcher_compat_probe() {
   fi
   for route in native wsi portable; do
     if [ "$backend" = gles ] && [ "$route" != native ]; then continue; fi
-    if [ "$route" = native ] && [ -z "$video" ] && [ "$stack:$backend" != ns-gles:gles ]; then
+    if [ "$route" = native ] && [ -z "$video" ] && [ "$stack:$backend" != ns-gles:gles ] && [ "$stack:$backend" != sdl3-gles:gles ] && [ "$stack:$backend" != sdl3-vulkan:vulkan ]; then
       LAUNCHER_COMPAT_PROBE_REASON='no existing native display or implemented direct presenter'
       continue
     fi
     if [ "$route" = wsi ] && [ "$video" != wayland ]; then continue; fi
+    if [ "$route" = portable ] && [ "$stack" = sdl3-vulkan ]; then continue; fi
     if [ "$route" = portable ]; then
       # Reuse an existing compositor; never stop it to probe another one.
       [ -z "$video" ] || continue
-      if ! launcher_compat_can_lease_display; then
+      if ! launcher_platform_can_acquire_display; then
         LAUNCHER_COMPAT_PROBE_REASON='no supported display ownership/recovery adapter'
         continue
       fi
@@ -316,7 +322,7 @@ launcher_compat_probe() {
       output="$( (
         # A settings UI can already hold the frontend lease in its parent.
         # A nested probe must not resume the parent restart loop on exit.
-        if [ -z "${LAUNCHER_PLATFORM_RUNNERS:-}" ]; then
+        if [ -z "${LAUNCHER_PLATFORM_RUNNERS:-}" ] && ! { [[ "$stack" == sdl3-* ]] && launcher_compat_sdl3_direct; }; then
           trap launcher_platform_release_display EXIT
           launcher_platform_acquire_display || exit 1
         fi
@@ -380,11 +386,22 @@ launcher_compat_exec() {
     export VK_LAYER_PATH="$LAUNCHER_COMPAT_WSI_DIR${VK_LAYER_PATH:+:$VK_LAYER_PATH}"
     export RUDROID_VULKAN_WSI_LIBRARY="$LAUNCHER_COMPAT_WSI_DIR/libVkLayer_window_system_integration.so"
   fi
-  if [ -n "$LAUNCHER_COMPAT_LIBRARY_DIR" ]; then
+  # TrimUI's ex_config prepends SD-card GL4ES/EGL and libdrm shims.
+  # Native SDL3 KMS needs the matching firmware Mali/GBM stack in both
+  # the probe and the game. Keep LÖVE and the frontend environment intact.
+  if [[ "$LAUNCHER_COMPAT_STACK" == sdl3-* ]] &&
+     [ "$LAUNCHER_COMPAT_SDL_DRIVER" = kmsdrm ] && launcher_platform_can_acquire_display; then
+    export LD_LIBRARY_PATH="$LAUNCHER_COMPAT_LIBRARY_DIR:/usr/lib:/lib"
+  elif [ -n "$LAUNCHER_COMPAT_LIBRARY_DIR" ]; then
     export LD_LIBRARY_PATH="$LAUNCHER_COMPAT_LIBRARY_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   fi
   if [ -n "$LAUNCHER_COMPAT_SDL_DRIVER" ]; then
     export SDL_VIDEODRIVER="$LAUNCHER_COMPAT_SDL_DRIVER"
+    if [[ "$LAUNCHER_COMPAT_STACK" == sdl3-* ]]; then
+      export SDL_VIDEO_DRIVER="$SDL_VIDEODRIVER"
+      if [ -n "${SDL_AUDIODRIVER:-}" ]; then export SDL_AUDIO_DRIVER="$SDL_AUDIODRIVER"; fi
+      if [ "${AUDIODEV:-}" = pulse ]; then export SDL_AUDIO_ALSA_DEFAULT_DEVICE=pulse; fi
+    fi
   fi
   if [ -n "$LAUNCHER_COMPAT_SOCKET" ]; then
     export XDG_RUNTIME_DIR="${LAUNCHER_COMPAT_SOCKET%/*}" WAYLAND_DISPLAY="${LAUNCHER_COMPAT_SOCKET##*/}"

@@ -49,6 +49,41 @@ unset SDL_VIDEODRIVER SDL_AUDIODRIVER WAYLAND_DISPLAY VK_LAYER_PATH RUDROID_VULK
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout.strip()
 
+    def test_trimui_sdl3_native_libraries_only_in_kms_children(self):
+        self.success('''
+unset DISPLAY
+export LD_LIBRARY_PATH=/mnt/SDCARD/System/lib:/usr/trimui/lib
+for driver in gles vulkan; do
+  for mode in 0 1; do
+    LAUNCHER_COMPAT_PROBING=$mode
+    launcher_compat_wayland_socket() { return 1; }
+    launcher_compat_plan "sdl3-$driver" "$driver" "$1" "" native
+    (launcher_compat_exec bash -c '[ "$LD_LIBRARY_PATH" = "$1/lib:/usr/lib:/lib" ]' test "$1")
+    [ "$LD_LIBRARY_PATH" = /mnt/SDCARD/System/lib:/usr/trimui/lib ]
+    launcher_compat_wayland_socket() { return 0; }
+    launcher_compat_plan "sdl3-$driver" "$driver" "$1" "" native
+    (launcher_compat_exec bash -c '[ "$LD_LIBRARY_PATH" = "$1/lib:/mnt/SDCARD/System/lib:/usr/trimui/lib" ]' test "$1")
+  done
+done
+''', self.runtime)
+
+    def test_pal98_sdl3_display_routes(self):
+        for firmware,board,driver in [('Loong','rockchip,rk3566','wayland'),
+                                      ('ROCKNIX','rockchip,rk3576','wayland'),
+                                      ('TrimUI','allwinner,a523','kmsdrm'),
+                                      ('muOS','allwinner,sun50i-h700','kmsdrm')]:
+            self.success('''
+PORT_NAME=pal98hd; CFW_NAME=$2; BOARD=$3; unset DISPLAY
+expected=$4
+launcher_compat_wayland_socket() { [ "$expected" = wayland ]; }
+launcher_compat_plan sdl3-vulkan vulkan "$1" "" native
+[ "$LAUNCHER_COMPAT_SDL_DRIVER" = "$expected" ]
+[ "$LAUNCHER_COMPAT_LIBRARY_DIR" = "$1/lib" ]
+launcher_compat_plan sdl3-gles gles "$1" "" native
+[ "$LAUNCHER_COMPAT_SDL_DRIVER" = "$expected" ]
+[ "$LAUNCHER_COMPAT_LIBRARY_DIR" = "$1/lib" ]
+''',self.runtime,firmware,board,driver)
+
     def test_ns_gles_probes_native_kms_and_preserves_parent_frontend_lease(self):
         helper=self.root/'bounded';helper.write_text('#!/bin/sh\nshift 4\nexec "$@"\n');helper.chmod(0o755)
         sdl=self.root/'libSDL2.so';sdl.write_bytes(b'KMSDRM\0')

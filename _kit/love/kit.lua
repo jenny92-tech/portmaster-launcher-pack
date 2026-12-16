@@ -1354,6 +1354,14 @@ end
 -- ── LÖVE callbacks ───────────────────────────────────────────────────
 function kit.run(cfg)
     port=cfg; love.load=kit.load; love.draw=kit.draw; love.update=kit.update; love.keypressed=kit.keypressed
+    if os.getenv("LAUNCHER_UI_NATIVE_GAMEPAD") == "1" then
+        local actions = {a="confirm", b="cancel", start="confirm", back="cancel",
+                         dpup="up", dpdown="down", dpleft="left", dpright="right"}
+        love.gamepadpressed = function(_, button)
+            if actions[button] then kit.input(actions[button]) end
+        end
+    end
+
     love.isAnimating=kit.is_animating
     love.needsRedraw=kit.needs_redraw
     love.takeDirty=kit.take_dirty

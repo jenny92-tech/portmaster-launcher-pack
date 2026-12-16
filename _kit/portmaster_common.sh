@@ -198,9 +198,15 @@ run_love_launcher_ui() {
       export LIBGL_FB=4; [ ! -e "/dev/dri/card0" ] && export LIBGL_FB=2
       echo "$LOG_PREFIX love display=kms FB=$LIBGL_FB"
     fi
-    $GPTOKEYB "$LOVE_GPTK" -c "$ui_dir/ui.gptk" &
-    local gpid=$!
-    pm_platform_helper "$LOVE_GPTK" 2>/dev/null || true
+    local gpid=
+    if [ "${LAUNCHER_UI_NATIVE_GAMEPAD:-0}" = 1 ]; then
+      export LAUNCHER_UI_NATIVE_GAMEPAD=1 SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1
+      export SDL_GAMECONTROLLERCONFIG_FILE="$controlfolder/gamecontrollerdb.txt"
+    else
+      $GPTOKEYB "$LOVE_GPTK" -c "$ui_dir/ui.gptk" &
+      gpid=$!
+      pm_platform_helper "$LOVE_GPTK" 2>/dev/null || true
+    fi
     cd "$ui_dir" || exit 1
     if [ -x "$cached_love" ]; then
       "$cached_love" "$ui_dir"
@@ -208,7 +214,7 @@ run_love_launcher_ui() {
       $LOVE_RUN "$ui_dir"
     fi
     local le=$?
-    kill $gpid 2>/dev/null; wait $gpid 2>/dev/null
+    if [ -n "$gpid" ]; then kill "$gpid" 2>/dev/null; wait "$gpid" 2>/dev/null; fi
     exit $le
   )
   launcher_exit=$?

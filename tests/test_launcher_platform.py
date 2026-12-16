@@ -13,6 +13,81 @@ PLATFORM = ROOT / '_kit/launcher_platform.sh'
 
 
 class PlatformTests(unittest.TestCase):
+    def test_button_dpad_fallback_respects_existing_guid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / 'fallback'
+            mapping = next(line for line in (ROOT / 'ports/appmanager/portable/share/gamecontrollerdb.txt').read_text().splitlines()
+                           if ',rk3562-joystick,' in line)
+            path.write_text(mapping + '\n')
+            code = r"""
+unset SDL_GAMECONTROLLERCONFIG_FILE SDL_GAMECONTROLLERCONFIG
+controlfolder=$1
+sdl_controllerconfig=$3
+launcher_platform_sdl_mappings "$2"
+printf '%s' "$SDL_GAMECONTROLLERCONFIG"
+"""
+            self.assertEqual(self.shell(code, tmp, path, ''), mapping)
+            custom = mapping.split(',')[0] + ',custom,dpup:h0.1,'
+            self.assertEqual(self.shell(code, tmp, path, custom), custom)
+            (path.parent / 'gamecontrollerdb.txt').write_text(custom + '\n')
+            self.assertEqual(self.shell(code, tmp, path, ''), '')
+
+            partial = mapping.split(',')[0] + ',custom,a:b0,b:b1,back:b8,start:b9,dpup:b13,'
+            expected = partial + 'dpdown:b14,dpleft:b15,dpright:b16,'
+            (path.parent / 'gamecontrollerdb.txt').write_text(partial + '\n')
+            self.assertEqual(self.shell(code, tmp, path, ''), expected)
+            self.assertEqual(self.shell(code, tmp, path, partial), expected)
+            self.assertEqual(self.shell(code, tmp, path, expected), expected)
+            conflict = partial + 'guide:b16,'
+            self.assertNotIn('dpright:b16', self.shell(code, tmp, path, conflict))
+            self.assertEqual(self.shell(code, tmp, path, 'other,unrelated,a:b1,\n' + partial),
+                             'other,unrelated,a:b1,\n' + expected)
+
+    def test_es_detached_lease_releases_once_on_probe_failure_or_success(self):
+        code = r"""
+PORTKIT_ES_UNIT=portkit-es-42.service
+grep() { [ "$verified" != no ]; }
+launcher_platform_matches_compatible() { return 0; }
+id() { echo 123; }
+sudo() { [ "$3" = systemctl ] && [ "$4" = start ] && [ "$2" = -l ] && [ "$verified" != denied ]; }
+systemctl() { [ "$1" = is-active ]; }
+launcher_platform_es_control() { echo "$1"; }
+verified=$1
+( trap launcher_platform_release_display EXIT
+  launcher_platform_es_acquire || exit 7
+  launcher_compat_sdl3_direct || exit 8
+  echo "$SDL_VIDEO_DRIVER"
+  if [ "$2" = fail ]; then exit 9; fi
+  launcher_platform_release_display
+)
+echo "$?"
+"""
+        self.assertEqual(self.shell(code,'no','fail'), '7')
+        self.assertEqual(self.shell(code,'denied','fail'), '7')
+        self.assertEqual(self.shell(code,'yes','fail'), 'stop\nkmsdrm\nstart\n9')
+        self.assertEqual(self.shell(code,'yes','ok'), 'stop\nkmsdrm\nstart\n0')
+
+    def test_es_handoff_only_without_compositor_and_only_on_matching_board(self):
+        code = r"""
+unset DISPLAY PORTKIT_ES_UNIT
+launcher_platform_matches_compatible() { [ "$1" = "$board" ]; }
+launcher_platform_find_wayland_socket() { [ "$live" = yes ]; }
+systemctl() { [ "$active" = yes ]; }
+systemd-run() { printf '%s\n' "$@"; }
+id() { echo 123; }
+sudo() { shift; "$@"; }
+board=$1 live=$2 active=$3
+launcher_platform_es_handoff "/ports/a b.sh" "one arg"
+echo ordinary
+"""
+        for args in [('other','no','yes'), ('rockchip,rk3562','yes','yes'),
+                     ('rockchip,rk3562','no','no')]:
+            self.assertEqual(self.shell(code, *args), 'ordinary')
+        result = self.shell(code, 'rockchip,rk3562','no','yes').splitlines()
+        self.assertIn('--uid=123', result)
+        self.assertIn('--wait', result)
+        self.assertEqual(result[-3:], ['/bin/bash', '/ports/a b.sh', 'one arg'])
+
     def test_device_tree_match_requires_an_exact_complete_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / 'compatible'
@@ -361,7 +436,7 @@ launcher_platform_release_display
     def test_all_ordinary_launchers_use_shared_platform(self):
         templates = sorted((ROOT / 'ports').glob('*/love/launcher.sh.template'))
         templates.extend(ROOT / 'ports' / port / 'src/launcher.sh'
-                         for port in ('batomon', 'emberward', 'soulknight_ns'))
+                         for port in ('batomon', 'pal98hd', 'emberward', 'soulknight_ns'))
         declared_ports = {manifest.parent.name for manifest in
                           (ROOT / 'ports').glob('*/manifest.json')}
         self.assertEqual({template.parent.parent.name for template in templates},

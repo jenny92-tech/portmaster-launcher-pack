@@ -1,0 +1,20 @@
+{
+  "name": "pal98hd_jhaizhou",
+  "title": "Je-仙剑98HD-jhaizhou",
+  "engine": "SDLPAL SDL3 / GLES 3.0 + Vulkan",
+  "runtime": "Native ARM64 Linux",
+  "devices": ["MiniLoong LoongOS Wayland", "TrimUI A523 KMSDRM", "RG VITA Pro Wayland"],
+  "language": ["zh-CN"],
+  "license": "SDLPAL GPL-3.0, SDL zlib, Launcher CC-BY-NC-SA-4.0. Private user data excluded from redistribution.",
+  "port_dir": "pal98hd_jhaizhou",
+  "portable_dir": "pal98hd_jhaizhou",
+  "script": "Je-仙剑98HD-jhaizhou.sh",
+  "launcher_sh": "src/launcher.sh",
+  "portmaster": {
+    "zip_name": "Je-仙剑98HD-jhaizhou.zip",
+    "items": ["Je-仙剑98HD-jhaizhou.sh", "Je-仙剑98HD-jhaizhou.png", "pal98hd_jhaizhou"],
+    "image": {"screenshot": "Je-仙剑98HD-jhaizhou.png", "names": ["Je-仙剑98HD-jhaizhou.png"]},
+    "genres": ["rpg"],
+    "desc": "仙剑奇侠传 98 高清版，原包直读，支持 GLES / Vulkan、光效选择和独立换键。"
+  }
+}
